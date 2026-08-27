@@ -1,18 +1,41 @@
-*.pyc
-.vscode
-output
-build
-diff_rasterization/diff_rast.egg-info
-diff_rasterization/dist
-tensorboard_3d
-screenshots
+# Dataset
 data/
-data
-wandb/
 
-*.jpg
-*.mp4
+# Training outputs
+output/
+logs/
+
+# Generated Stage1 / canonical assets
+stage1_canonical/
+cluster_outputs/
+
+# Model / large artifacts
 *.pth
+*.pt
+*.ckpt
+*.ply
 
-render_orig.py
+# Media
+*.mov
+*.mp4
+*.avi
+*.wav
 
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Temp / backup
+*.bak
+*.bak_*
+nohup.out
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+data
+output
+stage1_canonical
+cluster_outputs
