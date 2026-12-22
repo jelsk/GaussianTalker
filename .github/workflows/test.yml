@@ -13,6 +13,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-      - run: pip install numpy torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+      - run: pip install numpy torch tqdm --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
       - run: python -c "import torch; print(torch.__version__)"
       - run: python -m unittest discover -s tests -v
