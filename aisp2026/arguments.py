@@ -9,8 +9,9 @@ def add_arguments(parser):
     group.add_argument("--lora_alpha", type=float, default=1.0)
     group.add_argument("--lambda_sync", type=float, default=0.5)
     group.add_argument("--lambda_temp", type=float, default=0.5)
-    # 아래 값은 논문에 없어 다시 구현하면서 정했다.
+    # 논문 결과를 낸 실험은 매 iteration마다 복원 -> LoRA 순서로 업데이트했다.
     group.add_argument("--lora_interval", type=int, default=1, help="기존 파라미터를 몇 번 업데이트할 때마다 LoRA를 1번 업데이트할지")
+    # 아래 값은 당시 설정을 확인하지 못해 다시 구현하면서 정했다.
     group.add_argument("--window_batch", type=int, default=6, help="LoRA 업데이트에 사용할 5프레임 구간의 수")
     group.add_argument("--sync_mfcc", type=str, default="", help="syncnet/extract_syncnet_mfcc.py로 만든 .npy")
     group.add_argument("--syncnet_ckpt", type=str, default="syncnet/syncnet_v2.model")

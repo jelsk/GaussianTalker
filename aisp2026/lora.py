@@ -1,4 +1,4 @@
-"""Cross-attention의 Linear에 LoRA를 추가한다."""
+"""Cross-attention 블록(attention과 feed-forward)의 Linear에 LoRA를 추가한다."""
 import math
 from contextlib import contextmanager
 
@@ -6,7 +6,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-TARGETS = ("w_q", "w_k", "w_v", "w_concat")
+TARGETS = ("w_q", "w_k", "w_v", "w_concat", "linear1", "linear2")
 
 
 class LoRALinear(nn.Linear):

@@ -2,7 +2,7 @@
 
 정인하, 소예준, 고근수 · AISP 2026 · 2557~2560쪽
 
-> **논문의 설명을 바탕으로 다시 구현한 코드입니다. 논문 수치를 낸 당시의 코드가 아니며, 아직 GPU에서 학습해 결과를 확인하지 않았습니다.**
+> **논문과 당시 실험 기록을 바탕으로 다시 구현한 코드입니다. 논문 수치를 낸 당시의 코드 파일이 아니며, 아직 GPU에서 학습해 결과를 확인하지 않았습니다.**
 
 [GaussianTalker](https://github.com/joungbinlee/GaussianTalker)의 cross-attention에 LoRA(기존 가중치에 작은 행렬 두 개의 곱을 더해 학습하는 방법)를 추가하고, SyncNet 손실과 비대칭 시간 손실로 학습합니다. 같은 저장소의 입술·눈·시점 attention 연구는 [`research-main`](https://github.com/jelsk/GaussianTalker/tree/research-main)에 있습니다.
 
@@ -25,18 +25,26 @@ Fine 단계에서 두 가지 업데이트를 번갈아 진행합니다.
 | `aisp2026/windows.py` | 연속 5프레임 구간 선택 |
 | `aisp2026/train_fine.py` | 교대 학습 |
 
-## 논문에 없어 새로 정한 값
+## 논문에 자세히 나오지 않은 설정
+
+**당시 실험 기록으로 확인한 값**
+
+| 항목 | 값 |
+|---|---|
+| LoRA를 추가한 위치 | cross-attention 블록의 모든 Linear: Query, Key, Value, 출력, feed-forward 2개 |
+| 교대 순서 | 매 iteration마다 복원 업데이트 → LoRA 업데이트 (`--lora_interval 1`) |
+| LoRA의 learning rate | 기존 deformation의 초기값 (Adam) |
+| 식 2의 변화량 | 픽셀별 RGB 변화량의 L2 norm |
+| 식 2의 얼굴 영역 `M` | 두 프레임 중 앞 프레임의 얼굴 영역 |
+
+**확인하지 못해 새로 정한 값**
 
 | 항목 | 이 구현 |
 |---|---|
-| LoRA를 추가한 위치 | cross-attention의 Query, Key, Value, 출력 Linear 4개 |
 | LoRA의 배율 | `alpha / rank` = 0.25 |
-| LoRA 학습 시작 | Fine 단계의 처음부터 |
-| 교대 주기 | 1회씩 (`--lora_interval`) |
-| LoRA의 learning rate | 기존 deformation과 같은 값 |
-| 업데이트 2의 5프레임 구간 수 | 6 (`--window_batch`) |
-| 업데이트 2의 dropout | 사용하지 않음 |
-| 얼굴 영역 `M` | 이웃한 두 프레임의 얼굴 영역을 합친 영역 |
+| LoRA learning rate의 감소 | 사용하지 않음 |
+| LoRA 업데이트의 5프레임 구간 수 | 6 (`--window_batch`) |
+| LoRA 업데이트의 dropout | 사용하지 않음 |
 
 ## 논문의 결과
 

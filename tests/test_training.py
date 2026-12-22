@@ -55,7 +55,7 @@ class LoRATest(unittest.TestCase):
     def test_starts_as_baseline(self):
         before = self.model(self.x, self.source)[0]
         parameters = add_lora(self.model)
-        self.assertEqual(len(parameters), 8)  # Linear 4개 x (A, B)
+        self.assertEqual(len(parameters), 12)  # Linear 6개 x (A, B)
         torch.testing.assert_close(self.model(self.x, self.source)[0], before)
 
     def test_merged_weights_match(self):
@@ -87,9 +87,9 @@ class LossTest(unittest.TestCase):
             return (torch.arange(3.0) * step).view(1, 3, 1, 1, 1).expand(1, 3, 3, 4, 4)
         mask = torch.zeros(1, 3, 1, 4, 4)
         mask[..., :2] = 1
-        self.assertAlmostEqual(asymmetric_temporal_loss(video(0.3), video(0.1), mask).item(), 0.2, places=5)
+        self.assertAlmostEqual(asymmetric_temporal_loss(video(0.3), video(0.1), mask).item(), 0.2 * 3 ** 0.5, places=5)
         self.assertEqual(asymmetric_temporal_loss(video(0.1), video(0.3), mask).item(), 0.0)
-        self.assertAlmostEqual(asymmetric_temporal_loss(video(-0.3), video(0.1), mask).item(), 0.2, places=5)
+        self.assertAlmostEqual(asymmetric_temporal_loss(video(-0.3), video(0.1), mask).item(), 0.2 * 3 ** 0.5, places=5)
         self.assertEqual(asymmetric_temporal_loss(video(0.3), video(0.1), mask * 0).item(), 0.0)
 
     def test_windows(self):
@@ -113,7 +113,7 @@ class FakeGaussians:
     def __init__(self):
         self._deformation = FakeNetwork()
         self._xyz = torch.nn.Parameter(torch.randn(POINTS, DIM))
-        self.deformation_scheduler_args = lambda iteration: 1e-2
+        self.spatial_lr_scale = 1.0
 
     def training_setup(self, opt):
         self.optimizer = torch.optim.Adam([{"params": [self._xyz]}, {"params": list(self._deformation.parameters())}], lr=1e-2)
@@ -158,7 +158,7 @@ class TrainingTest(unittest.TestCase):
                                sync_mfcc=str(folder / "mfcc.npy"), syncnet_ckpt=str(folder / "syncnet.model"),
                                sync_audio_offset=6, num_workers=0)
         args.__dict__.update(changes)
-        opt = SimpleNamespace(iterations=2, batch_size=2, split_gs_in_fine_stage=False, lip_fine_tuning=False,
+        opt = SimpleNamespace(iterations=2, batch_size=2, split_gs_in_fine_stage=False, deformation_lr_init=1e-2, lip_fine_tuning=False,
                               depth_fine_tuning=False, canonical_tri_plane_factor_list=[])
         start = copy.deepcopy(gaussians._deformation.state_dict())
         train_fine(args, opt, None, gaussians, Scene(), lambda a, b: (a - b).abs().mean())
@@ -169,7 +169,7 @@ class TrainingTest(unittest.TestCase):
             gaussians, start, saved = self.run_training(folder)
             network = gaussians._deformation
             layers = [m for m in network.modules() if isinstance(m, LoRALinear)]
-            self.assertEqual(len(layers), 4)
+            self.assertEqual(len(layers), 6)
             self.assertTrue(all(layer.lora_B.abs().sum() > 0 for layer in layers))
             state = network.state_dict()
             self.assertTrue(all(not torch.equal(v, state[k]) for k, v in start.items() if k.endswith("weight")))
@@ -177,7 +177,7 @@ class TrainingTest(unittest.TestCase):
             fresh.load_state_dict(torch.load(saved / "deformation.pth"))
             x, source = torch.randn(1, POINTS, DIM), torch.randn(1, 4, DIM)
             torch.testing.assert_close(fresh(x, source), network.eval()(x, source), atol=1e-5, rtol=1e-4)
-            self.assertEqual(len(torch.load(saved / "lora.pth")), 8)
+            self.assertEqual(len(torch.load(saved / "lora.pth")), 12)
 
     def test_reconstruction_does_not_update_lora(self):
         with tempfile.TemporaryDirectory() as folder:

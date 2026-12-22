@@ -66,7 +66,7 @@ def train_fine(args, opt, pipe, gaussians, scene, perceptual, tb_writer=None):
     gaussians.training_setup(opt)
     gaussians.mlp2cpu()
     lora = add_lora(network.deformation_net.transformer, args.lora_rank, args.lora_alpha)
-    lora_optimizer = torch.optim.Adam(lora, lr=0.0, eps=1e-15)
+    lora_optimizer = torch.optim.Adam(lora, lr=opt.deformation_lr_init * gaussians.spatial_lr_scale)
     base = [p for g in gaussians.optimizer.param_groups for p in g["params"]]
     everything = list({id(p): p for p in [*base, *network.parameters()]}.values())
 
@@ -102,8 +102,6 @@ def train_fine(args, opt, pipe, gaussians, scene, perceptual, tb_writer=None):
         if iteration % args.lora_interval == 0:
             batch_w = next(window_batches)
             frame_ids = [first for first, _ in batch_w]
-            for group in lora_optimizer.param_groups:
-                group["lr"] = gaussians.deformation_scheduler_args(iteration)
             network.eval()  # 프레임마다 다른 dropout이 시간 손실에 섞이지 않게 한다.
             try:
                 with train_only(everything, lora):
