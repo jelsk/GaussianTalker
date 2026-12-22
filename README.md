@@ -41,6 +41,7 @@ Fine 단계에서 두 가지 업데이트를 번갈아 진행합니다.
 
 | 항목 | 이 구현 |
 |---|---|
+| LoRA 학습 시작 | Fine 단계의 처음부터 |
 | LoRA의 배율 | `alpha / rank` = 0.25 |
 | LoRA learning rate의 감소 | 사용하지 않음 |
 | LoRA 업데이트의 5프레임 구간 수 | 6 (`--window_batch`) |
