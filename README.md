@@ -1,152 +1,84 @@
-# GaussianTalker: Real-Time High-Fidelity Talking Head Synthesis with Audio-Driven 3D Gaussian Splatting (ACM MM 2024)
-<a href="https://arxiv.org/abs/2404.16012v2"><img src="https://img.shields.io/badge/arXiv-2404.16012v2-%23B31B1B"></a>
-<a href="https://ku-cvlab.github.io/GaussianTalker"><img src="https://img.shields.io/badge/Project%20Page-online-brightgreen"></a>
-<br>
+# 3DGS 기반 발화자 얼굴 생성의 음성-입술 동기화 및 시간적 안정성 향상
 
-This is our official implementation of the paper 
+정인하, 소예준, 고근수 · AISP 2026 · 2557~2560쪽
 
-"GaussianTalker: Real-Time High-Fidelity Talking Head Synthesis with Audio-Driven 3D Gaussian Splatting"
+> **논문의 설명을 바탕으로 다시 구현한 코드입니다. 논문 수치를 낸 당시의 코드가 아니며, 아직 GPU에서 학습해 결과를 확인하지 않았습니다.**
 
-by [Kyusun Cho](https://github.com/kyustorm7)\*, [Joungbin Lee](https://github.com/joungbinlee)\*, [Heeji Yoon](https://github.com/yoon-heez)\*, [Yeobin Hong](https://github.com/yeobinhong), [Jaehoon Ko](https://github.com/mlnyang), Sangjun Ahn, [Seungryong Kim](https://cvlab.korea.ac.kr)<sup>&dagger;</sup>
+[GaussianTalker](https://github.com/joungbinlee/GaussianTalker)의 cross-attention에 LoRA(기존 가중치에 작은 행렬 두 개의 곱을 더해 학습하는 방법)를 추가하고, SyncNet 손실과 비대칭 시간 손실로 학습합니다. 같은 저장소의 다른 연구는 [`research-main`](https://github.com/jelsk/GaussianTalker/tree/research-main)(입술·눈·시점 attention)과 [`research-syncnet`](https://github.com/jelsk/GaussianTalker/tree/research-syncnet)(SyncNet 파인튜닝)에 있습니다.
 
-## ⚡️News
-**❗️2024.06.13:** We also generated the torso in the same space as the face using Gaussian splatting. **After cloning the torso branch**, you can train and render it in the same way to use it.
+## 방법
 
+Fine 단계에서 두 가지 업데이트를 번갈아 진행합니다.
 
-## Introduction
-![image](./docs/structure.png)
-<!-- <br> -->
+| 업데이트 | 손실 | 학습하는 파라미터 | 입력 |
+|---|---|---|---|
+| 1 | 기존 GaussianTalker의 복원 손실 | 기존 파라미터 | 무작위 프레임 |
+| 2 | `0.5 × L_sync + 0.5 × L_temp` | LoRA (rank 4, alpha 1.0) | 연속 5프레임 구간 |
 
-For more information, please check out our [Paper](https://arxiv.org/abs/2404.16012v2) and our [Project page](https://ku-cvlab.github.io/GaussianTalker/).
+- **SyncNet 손실 (식 1):** 입술 영상 임베딩 `v`와 음성 임베딩 `a`를 가깝게 합니다. `L_sync = 1 - cos(v, a)`
+- **비대칭 시간 손실 (식 2):** 인접 프레임의 변화량이 실제 영상보다 큰 부분에만 적용해, 말할 때 필요한 입술 움직임은 줄이지 않습니다. `L_temp = 1/|M| Σ max(|ΔI_pred| - |ΔI_gt|, 0)`
 
-## Installation
-We implemented & tested **GaussianTalker** with NVIDIA RTX 3090 and A6000 GPU.
+| 파일 | 내용 |
+|---|---|
+| `aisp2026/lora.py` | LoRA 추가, 가중치 합치기 |
+| `aisp2026/losses.py` | 식 1, 식 2 |
+| `aisp2026/windows.py` | 연속 5프레임 구간 선택 |
+| `aisp2026/train_fine.py` | 교대 학습 |
 
-Run the below codes for the environment setting. ( details are in requirements.txt )
-```bash
-git clone https://github.com/joungbinlee/GaussianTalker.git
-cd GaussianTalker
-git submodule update --init --recursive
-conda create -n GaussianTalker python=3.7 
-conda activate GaussianTalker
+## 논문에 없어 새로 정한 값
 
-pip install -r requirements.txt
-pip install -e submodules/custom-bg-depth-diff-gaussian-rasterization
-pip install -e submodules/simple-knn
-pip install "git+https://github.com/facebookresearch/pytorch3d.git"
-pip install tensorflow-gpu==2.8.0
-pip install --upgrade "protobuf<=3.20.1"
-```
+| 항목 | 이 구현 |
+|---|---|
+| LoRA를 추가한 위치 | cross-attention의 Query, Key, Value, 출력 Linear 4개 |
+| LoRA의 배율 | `alpha / rank` = 0.25 |
+| LoRA 학습 시작 | Fine 단계의 처음부터 |
+| 교대 주기 | 1회씩 (`--lora_interval`) |
+| LoRA의 learning rate | 기존 deformation과 같은 값 |
+| 업데이트 2의 5프레임 구간 수 | 6 (`--window_batch`) |
+| 업데이트 2의 dropout | 사용하지 않음 |
+| 얼굴 영역 `M` | 이웃한 두 프레임의 얼굴 영역을 합친 영역 |
 
+## 논문의 결과
 
-## Download Dataset
+Lieu, Macron, May, Obama 영상 4개의 평균이며, **논문에 실린 값입니다. 이 코드로 얻은 값이 아닙니다.**
 
-We used talking portrait videos from [AD-NeRF](https://github.com/YudongGuo/AD-NeRF), [GeneFace](https://github.com/yerfor/GeneFace) and [HDTF dataset](https://github.com/MRzzm/HDTF). 
-These are static videos whose average length are about 3~5 minutes.
+| 모델 | PSNR ↑ | SSIM ↑ | LPIPS ↓ | LSE-D ↓ | LSE-C ↑ | TWE ×10⁻⁴ ↓ |
+|---|---:|---:|---:|---:|---:|---:|
+| GaussianTalker | 31.738 | 0.917 | **0.049** | 8.745 | 5.787 | 2.244 |
+| 제안 방법 | **31.857** | **0.918** | 0.050 | **8.445** | **6.050** | **2.216** |
 
-You can see an example video with the below line:
+## 실행
 
-```
-wget https://github.com/YudongGuo/AD-NeRF/blob/master/dataset/vids/Obama.mp4?raw=true -O data/obama/obama.mp4
-```
-
-We also used [SynObama](https://grail.cs.washington.edu/projects/AudioToObama/) for cross-driven setting inference.
-
-
-## Data Preparation
-
-- prepare face-parsing model.
+환경 설치와 데이터 준비는 [원저자의 설명](docs/README_original.md)을 따릅니다. CUDA GPU가 필요합니다. [syncnet_python](https://github.com/joonson/syncnet_python)에서 받은 `syncnet_v2.model`을 `syncnet/`에 저장합니다.
 
 ```bash
-wget https://github.com/YudongGuo/AD-NeRF/blob/master/data_util/face_parsing/79999_iter.pth?raw=true -O data_utils/face_parsing/79999_iter.pth
+# 1. 음성 feature 추출
+python syncnet/extract_syncnet_mfcc.py --wav data/obama/aud.wav --out syncnet/obama_mfcc.npy
+
+# 2. 영상과 음성의 시간 차이 확인 (인물마다 다름)
+python -m syncnet.find_offset --data_dir data/obama --mfcc syncnet/obama_mfcc.npy
+
+# 3. 학습 (Coarse 단계는 기존과 같고, Fine 단계에 논문의 방법을 적용)
+python train.py -s data/obama --model_path output/obama_aisp2026 --configs arguments/64_dim_1_transformer.py \
+  --aisp2026 --sync_mfcc syncnet/obama_mfcc.npy --sync_audio_offset 6
+
+# 4. 렌더링
+python render.py -s data/obama --model_path output/obama_aisp2026 --configs arguments/64_dim_1_transformer.py \
+  --iteration 10000 --batch 32
 ```
 
-- Download 3DMM model from [Basel Face Model 2009](https://faces.dmi.unibas.ch/bfm/main.php?nav=1-1-0&id=details) 
+`--aisp2026`을 빼면 기존 GaussianTalker와 같은 방식으로 학습합니다. `deformation.pth`에는 LoRA를 더한 가중치를 저장하므로 렌더링 코드는 원본 그대로 사용합니다. LoRA만 따로 저장한 파일은 `lora.pth`입니다.
 
-Put "01_MorphableModel.mat" to data_utils/face_tracking/3DMM/ 
-    
-```bash
-cd data_utils/face_tracking
-python convert_BFM.py
-cd ../../
-python data_utils/process.py ${YOUR_DATASET_DIR}/${DATASET_NAME}/${DATASET_NAME}.mp4 
-```
+`--sync_audio_offset`의 기본값 6은 Obama 영상에서 구한 값입니다. 다른 인물은 2단계에서 구한 값을 넣어야 합니다.
 
-- Obtain AU45 for eyes blinking
-  
-Run `FeatureExtraction` in [OpenFace](https://github.com/TadasBaltrusaitis/OpenFace), rename and move the output CSV file to `(your dataset dir)/(dataset name)/au.csv`.
+## 확인한 범위
 
+- `tests/`: LoRA를 추가한 직후의 출력이 기존과 같은지, 두 손실이 식과 같은지, 각 손실이 정해진 파라미터만 업데이트하는지 CPU에서 확인합니다. 렌더러와 데이터는 작은 가짜로 대신합니다.
+- 실제 데이터와 GPU를 사용한 학습, 렌더링, 논문 수치 재현은 확인하지 않았습니다.
+- 평가 지표(LSE-C/D, TWE 등)를 계산하는 코드는 포함하지 않습니다.
 
-```
-├── (your dataset dir)
-│   | (dataset name)
-│       ├── gt_imgs
-│           ├── 0.jpg
-│           ├── 1.jgp
-│           ├── 2.jgp
-│           ├── ...
-│       ├── ori_imgs
-│           ├── 0.jpg
-│           ├── 0.lms
-│           ├── 1.jgp
-│           ├── 1.lms
-│           ├── ...
-│       ├── parsing
-│           ├── 0.png
-│           ├── 1.png
-│           ├── 2.png
-│           ├── 3.png
-│           ├── ...
-│       ├── torso_imgs
-│           ├── 0.png
-│           ├── 1.png
-│           ├── 2.png
-│           ├── 3.png
-│           ├── ...
-│       ├── au.csv
-│       ├── aud_ds.npy
-│       ├── aud_novel.wav
-│       ├── aud_train.wav
-│       ├── aud.wav
-│       ├── bc.jpg
-│       ├── (dataset name).mp4
-│       ├── track_params.pt
-│       ├── transforms_train.json
-│       ├── transforms_val.json
-```
+## 출처와 라이선스
 
-## Training
-
-
-```bash
-python train.py -s ${YOUR_DATASET_DIR}/${DATASET_NAME} --model_path ${YOUR_MODEL_DIR} --configs arguments/64_dim_1_transformer.py 
-```
-
-
-## Rendering
-
-Please adjust the batch size to match your GPU settings.
-
-```bash
-python render.py -s ${YOUR_DATASET_DIR}/${DATASET_NAME} --model_path ${YOUR_MODEL_DIR} --configs arguments/64_dim_1_transformer.py --iteration 10000 --batch 128
-```
-    
-## Inference with custom audio
-
-Please locate the files <custom_aud>.wav and <custom_aud>.npy in the following directory path: ${YOUR_DATASET_DIR}/${DATASET_NAME}.
-
-```bash
-python render.py -s ${YOUR_DATASET_DIR}/${DATASET_NAME} --model_path ${YOUR_MODEL_DIR} --configs arguments/64_dim_1_transformer.py --iteration 10000 --batch 128 --custom_aud <custom_aud>.npy --custom_wav <custom_aud>.wav --skip_train --skip_test
-```
-
-## Citation
-If you find our work useful in your research, please cite our work as:
-```
-@inproceedings{cho2024gaussiantalker,
-  title={Gaussiantalker: Real-time talking head synthesis with 3d gaussian splatting},
-  author={Cho, Kyusun and Lee, Joungbin and Yoon, Heeji and Hong, Yeobin and Ko, Jaehoon and Ahn, Sangjun and Kim, Seungryong},
-  booktitle={Proceedings of the 32nd ACM International Conference on Multimedia},
-  pages={10985--10994},
-  year={2024}
-}
-```
+- 원본: Cho et al., *GaussianTalker: Real-Time High-Fidelity Talking Head Synthesis with Audio-Driven 3D Gaussian Splatting*, ACM MM 2024. [코드](https://github.com/joungbinlee/GaussianTalker) · [논문](https://arxiv.org/abs/2404.16012v2)
+- [LICENSE.md](LICENSE.md)의 Gaussian-Splatting License에 따라 **비상업적 연구와 평가 목적으로만** 사용할 수 있습니다.
+- `syncnet/SyncNetModel.py`는 [syncnet_python](https://github.com/joonson/syncnet_python)의 코드이며, 라이선스는 [syncnet/LICENSE.syncnet_python.md](syncnet/LICENSE.syncnet_python.md)에 있습니다.

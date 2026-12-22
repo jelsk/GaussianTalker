@@ -16,3 +16,7 @@ wandb/
 
 render_orig.py
 
+
+# SyncNet 가중치와 음성 feature
+*.model
+syncnet/*.npy

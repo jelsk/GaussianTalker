@@ -36,6 +36,7 @@ def render_from_batch(viewpoint_cameras, pc : GaussianModel, pipe, random_color=
     viewspace_point_tensor_list = []
     means2Ds = []
     lips_list = []
+    face_rects_list = []
     bg_w_torso_list = []
     gt_masks = []
     gt_w_bg = []
@@ -93,6 +94,7 @@ def render_from_batch(viewpoint_cameras, pc : GaussianModel, pipe, random_color=
         gt_image = gt_image * bg_mask + bg_image * (~ bg_mask)
         gt_imgs.append(gt_image.unsqueeze(0).cuda())
         lips_list.append(viewpoint_camera.lips_rect)
+        face_rects_list.append(viewpoint_camera.face_rect)
         bg_mask = bg_mask.to(torch.float).unsqueeze(0).unsqueeze(0)
         gt_masks.append(bg_mask)
     
@@ -282,4 +284,5 @@ def render_from_batch(viewpoint_cameras, pc : GaussianModel, pipe, random_color=
         "inference_time":inference_time,
         "gt_masks_tensor":gt_masks_tensor,
         "gt_w_bg_tensor":gt_w_bg_tensor,
+        "face_rects":face_rects_list,
         }

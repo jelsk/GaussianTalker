@@ -29,6 +29,7 @@ from utils.loader_utils import FineSampler, get_stamp_list
 import lpips
 import copy
 import wandb
+from aisp2026.arguments import add_arguments as aisp_arguments, check_arguments
 
 to8b = lambda x : (255*np.clip(x.cpu().numpy(),0,1)).astype(np.uint8)
 
@@ -279,6 +280,10 @@ def training(dataset, hyper, opt, pipe, testing_iterations, saving_iterations, c
     
     opt.train_l = train_l_temp
     print(opt.train_l)
+    if args.aisp2026:
+        from aisp2026.train_fine import train_fine
+        train_fine(args, opt, pipe, gaussians, scene, vgg_perceptual_loss, tb_writer)
+        return
     scene_reconstruction(dataset, opt, hyper, pipe, testing_iterations, saving_iterations,
                          checkpoint_iterations, checkpoint, debug_from,
                          gaussians, scene, "fine", tb_writer, opt.iterations,timer, use_wandb)
@@ -389,6 +394,8 @@ if __name__ == "__main__":
     parser.add_argument("--expname", type=str, default = "")
     parser.add_argument("--use_wandb", action="store_true")
     parser.add_argument("--configs", type=str, default = "")
+    parser.add_argument("--num_workers", type=int, default=16, help="--aisp2026에서 이미지를 읽는 프로세스 수")
+    aisp_arguments(parser)
     
     args = parser.parse_args(sys.argv[1:])
     args.save_iterations.append(args.iterations)
@@ -397,6 +404,7 @@ if __name__ == "__main__":
         from utils.params_utils import merge_hparams
         config = mmcv.Config.fromfile(args.configs)
         args = merge_hparams(args, config)
+    check_arguments(args)
     print("Optimizing " + args.model_path)
 
     # Initialize system state (RNG)
