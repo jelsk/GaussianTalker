@@ -8,30 +8,45 @@
 
 이 저장소는 AISP 2026 논문의 LoRA 방식과 다른 연구이며, 논문 코드는 포함하지 않습니다. 원저자의 설명은 [docs/README_original.md](docs/README_original.md)에 있습니다.
 
-## 가설
+## 1. 문제 정의
 
-GaussianTalker는 하나의 기준 얼굴에서 음성, 눈, 시점에 따른 변형을 함께 예측합니다. 입술·눈·시점 상태별로 기준 Gaussian을 따로 만들고 조건마다 해당 Gaussian만 참조하게 하면, 조건과 얼굴 움직임의 대응을 더 명확하게 학습할 수 있다고 보았습니다.
+GaussianTalker는 기준 얼굴(canonical 3D Gaussian) 하나에서 음성, 눈, 시점에 따른 변형을 함께 예측합니다. 입술·눈·시점 상태별로 기준 Gaussian을 따로 구성하고 각 조건이 대응하는 Gaussian을 직접 선택하게 하면, 조건과 얼굴 움직임의 대응을 더 명확하게 학습할 수 있다고 가정했습니다.
 
-## 구조
+## 2. 상태별 기준 Gaussian 구성
 
-아래 설명은 `scene/deformation_stage2_geolip_k7_keyid_resfix_matrixq.py`를 기준으로 합니다.
+| 구분 | 상태를 나누는 기준 | 상태 수 | 사용하는 Gaussian |
+|---|---|---:|---|
+| 입술 | 3DMM 입 모양을 K-means로 구분 (닫힘 → 크게 벌림) | 7 | 입술 영역 |
+| 눈 | AU45(눈 감김 정도) 0.5와 0.99를 기준으로 구분 | 3 | 눈 영역 |
+| 시점 | 머리 회전을 K-means로 구분 | 4 | 얼굴 전체 |
 
-| 구분 | 상태를 나누는 기준 | Query | 참조 범위 |
-|---|---|---|---|
-| 입술 | 3DMM 입 모양을 K-means로 7개 | 위치별 feature로 만든 64×64 행렬 × 음성 feature | 7개 상태의 입술 Gaussian 전체 |
-| 눈 | AU45 0.5, 0.99를 기준으로 3개 | 위치별 feature + 눈 feature | 3개 상태의 눈 Gaussian 전체 |
-| 시점 | 머리 회전을 K-means로 4개 | 위치별 feature + 카메라 feature | 상태마다 가까운 Gaussian 8개 |
+## 3. Attention 구조
 
-- **Value:** 각 Gaussian의 위치에서 기존 모델의 tri-plane(3차원 위치의 feature를 평면 여러 개에 저장한 구조)으로 얻은 64차원 feature
-- **Key:** 같은 feature에 상태 번호 embedding을 더해 변환한 값
-- **결합:** 입술과 눈의 출력은 각각 시점 출력과 합치고, 나머지 얼굴은 시점 출력을 사용
-- **손실:** 전체 얼굴 L1, perceptual, SSIM과 입술 영역 L1
+입술, 눈, 시점의 attention을 3개로 분리했습니다. 코드는 `scene/deformation_stage2_geolip_k7.py`에 있습니다.
 
-## 실험 목록
+| Attention | Query | Key / Value |
+|---|---|---|
+| 입술 | 입술 위치의 feature + 음성 feature | 입술 상태 7개의 Gaussian feature |
+| 눈 | 눈 위치의 feature + 눈 feature | 눈 상태 3개의 Gaussian feature |
+| 시점 | 얼굴 전체 위치의 feature + 카메라 feature | 시점 상태 4개에서 각각 가까운 Gaussian 8개의 feature |
+
+- **Gaussian feature:** 각 Gaussian의 xyz 위치에서 기존 모델의 tri-plane(3차원 위치의 feature를 평면 여러 개에 저장한 구조)으로 얻은 64차원 값입니다. Value는 이 값을 그대로 쓰고, Key는 상태 번호 embedding을 함께 넣어 변환합니다.
+- **결합:** 입술과 눈의 출력은 각각 시점 출력과 합치고, 나머지 얼굴은 시점 출력을 사용합니다.
+- **손실:** 전체 얼굴의 L1, perceptual, SSIM 손실과 입술 영역의 L1 손실을 사용합니다.
+
+## 4. 결과
+
+- **눈과 시점:** 기존 모델처럼 눈 깜빡임과 머리·시점 움직임을 생성했습니다.
+- **입술:** 음성에 대응하는 Gaussian을 명확하게 선택하지 못하고, 복원 손실을 만족하는 평균적인 움직임을 생성했습니다.
+
+### 추가 실험
+
+입술 문제를 해결하기 위해 다음 구조와 손실을 시도했습니다.
 
 | 실험 | 바꾼 점 | 학습 | 렌더링 |
 |---|---|---|---|
-| MatrixQuery | 입술 Query를 행렬 곱으로 변경 | `train_stage2_geolip_k7_keyid_resfix_matrixq.py` | `render_stage2_geolip_k7_keyid_resfix_matrixq.py` |
+| ResFix | attention의 residual 입력에서 조건 feature를 제외 | `train_stage2_geolip_k7_keyid_resfix.py` | `render_stage2_geolip_k7_keyid_resfix.py` |
+| MatrixQuery | 입술 Query를 위치별 64×64 행렬과 음성 feature의 곱으로 변경 | `train_stage2_geolip_k7_keyid_resfix_matrixq.py` | `render_stage2_geolip_k7_keyid_resfix_matrixq.py` |
 | LipOpen | 입 벌림 정도에 대한 손실 추가 | `train_stage2_geolip_k7_keyid_resfix_matrixq_lipopen.py` | MatrixQuery와 구조가 같음 |
 | LipHead | 입술 위치 변화만 예측하는 출력층 추가 | `train_stage2_geolip_k7_keyid_resfix_matrixq_lipopen_liphead.py` | 전용 코드 없음 |
 | Router | 음성으로 입술 상태 1개를 예측해 해당 Gaussian만 참조 | `train_stage2_router_v1.py` | `render_stage2_router_v1.py` |
@@ -39,11 +54,11 @@ GaussianTalker는 하나의 기준 얼굴에서 음성, 눈, 시점에 따른 �
 
 마지막으로 Gaussian feature를 Query로 두고 cross-attention 4개로 대응하는 음성을 선택하는 구조를 시도했습니다. 이 구조도 평균적인 움직임으로 수렴해 연구를 마무리했습니다. **이 구조의 코드는 남아 있지 않아 저장소에 포함하지 않습니다.**
 
-그 전 단계의 실험은 이름에 `matrixq`와 `router`가 없는 `*_stage2_*` 파일과 `archive/experiments/`에 있습니다.
+그 전 단계의 실험은 `archive/experiments/`에 있습니다.
 
-## 진단 결과
+### 진단: 음성으로 입술 상태를 구분할 수 있는가
 
-학습된 음성 feature만으로 7개 입술 상태를 구분할 수 있는지 작은 분류기(MLP)로 확인했습니다. Obama 영상 1개의 7,272프레임을 사용했고, MatrixQuery 이전 단계의 체크포인트에서 측정한 값입니다.
+학습된 음성 feature만으로 7개 입술 상태를 구분할 수 있는지 작은 분류기(MLP)로 확인했습니다. Obama 영상 1개의 7,272프레임을 사용했고, ResFix 체크포인트에서 측정한 값입니다.
 
 | 검증 데이터 | Top-1 정확도 | 무작위 선택 |
 |---|---:|---:|
@@ -52,7 +67,7 @@ GaussianTalker는 하나의 기준 얼굴에서 음성, 눈, 시점에 따른 �
 
 무작위보다는 높지만 상태를 정확하게 고르기에는 낮습니다. 원본 기록은 `debugging/audio_to_geolip_k7_consistency/results_k7_consistency.json`에 있습니다.
 
-## 실행 순서
+## 5. 실행 순서
 
 환경 설치와 데이터 준비는 [원저자의 설명](docs/README_original.md)을 따릅니다. CUDA GPU가 필요하며, 모든 명령은 저장소 최상위 폴더에서 실행합니다.
 
@@ -82,7 +97,7 @@ python debugging/build_stage2_semantic_point_masks_FINAL_v3.py --data_dir data/o
   --model_dir data_utils/face_tracking/3DMM --baseline_ply $BASE/point_cloud.ply --stage1_root $S1 \
   --lip_name geolip_k7 --lip_num_clusters 7 --lip_cluster_dir $C/geolip_cluster_k7/train --stage1_iteration -1
 
-# 5. 제안 구조 학습과 렌더링
+# 5. 학습과 렌더링 (전용 렌더링 코드가 있는 MatrixQuery 예시)
 python train_stage2_geolip_k7_keyid_resfix_matrixq.py -s data/obama --baseline_canonical_dir $BASE \
   --model_path output/obama_matrixq --configs $CFG
 python render_stage2_geolip_k7_keyid_resfix_matrixq.py -s data/obama --baseline_canonical_dir $BASE \
