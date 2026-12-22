@@ -1,152 +1,129 @@
-# GaussianTalker: Real-Time High-Fidelity Talking Head Synthesis with Audio-Driven 3D Gaussian Splatting (ACM MM 2024)
-<a href="https://arxiv.org/abs/2404.16012v2"><img src="https://img.shields.io/badge/arXiv-2404.16012v2-%23B31B1B"></a>
-<a href="https://ku-cvlab.github.io/GaussianTalker"><img src="https://img.shields.io/badge/Project%20Page-online-brightgreen"></a>
-<br>
+# Facial Attribute–Gaussian Correspondence
 
-This is our official implementation of the paper 
+[GaussianTalker](https://github.com/joungbinlee/GaussianTalker)(ACM MM 2024)를 바탕으로, 음성·눈·시점 조건이 각각 관련된 3D Gaussian을 직접 참조하도록 attention 구조를 바꿔 본 연구 코드입니다.
 
-"GaussianTalker: Real-Time High-Fidelity Talking Head Synthesis with Audio-Driven 3D Gaussian Splatting"
+- 기간: 2026.06 ~ 2026.08, 가톨릭대학교 컴퓨터 비전 연구실
+- 담당: 기존 attention 구조 분석, 새 attention 설계와 실험
+- 결과: 눈과 시점은 기존 모델처럼 움직임을 생성했지만, **입술은 음성에 맞는 상태를 명확하게 선택하지 못하고 평균적인 움직임을 생성했습니다.**
 
-by [Kyusun Cho](https://github.com/kyustorm7)\*, [Joungbin Lee](https://github.com/joungbinlee)\*, [Heeji Yoon](https://github.com/yoon-heez)\*, [Yeobin Hong](https://github.com/yeobinhong), [Jaehoon Ko](https://github.com/mlnyang), Sangjun Ahn, [Seungryong Kim](https://cvlab.korea.ac.kr)<sup>&dagger;</sup>
+같은 시기에 진행한 SyncNet 파인튜닝 실험은 [`research-syncnet`](https://github.com/jelsk/GaussianTalker/tree/research-syncnet) 브랜치에 따로 정리했습니다.
 
-## ⚡️News
-**❗️2024.06.13:** We also generated the torso in the same space as the face using Gaussian splatting. **After cloning the torso branch**, you can train and render it in the same way to use it.
+이 저장소는 AISP 2026 논문의 LoRA 방식과 다른 연구이며, 논문 코드는 포함하지 않습니다. 원저자의 설명은 [docs/README_original.md](docs/README_original.md)에 있습니다.
 
+## 1. 문제 정의
 
-## Introduction
-![image](./docs/structure.png)
-<!-- <br> -->
+GaussianTalker는 기준 얼굴(canonical 3D Gaussian) 하나에서 음성, 눈, 시점에 따른 변형을 함께 예측합니다. 입술·눈·시점 상태별로 기준 Gaussian을 따로 구성하고 각 조건이 대응하는 Gaussian을 직접 선택하게 하면, 조건과 얼굴 움직임의 대응을 더 명확하게 학습할 수 있다고 가정했습니다.
 
-For more information, please check out our [Paper](https://arxiv.org/abs/2404.16012v2) and our [Project page](https://ku-cvlab.github.io/GaussianTalker/).
+## 2. 상태별 기준 Gaussian 구성
 
-## Installation
-We implemented & tested **GaussianTalker** with NVIDIA RTX 3090 and A6000 GPU.
+| 구분 | 상태를 나누는 기준 | 상태 수 | 사용하는 Gaussian |
+|---|---|---:|---|
+| 입술 | 3DMM 입 모양을 K-means로 구분 (닫힘 → 크게 벌림) | 7 | 입술 영역 |
+| 눈 | AU45(눈 감김 정도) 0.5와 0.99를 기준으로 구분 | 3 | 눈 영역 |
+| 시점 | 머리 회전을 K-means로 구분 | 4 | 얼굴 전체 |
 
-Run the below codes for the environment setting. ( details are in requirements.txt )
-```bash
-git clone https://github.com/joungbinlee/GaussianTalker.git
-cd GaussianTalker
-git submodule update --init --recursive
-conda create -n GaussianTalker python=3.7 
-conda activate GaussianTalker
+## 3. Attention 구조
 
-pip install -r requirements.txt
-pip install -e submodules/custom-bg-depth-diff-gaussian-rasterization
-pip install -e submodules/simple-knn
-pip install "git+https://github.com/facebookresearch/pytorch3d.git"
-pip install tensorflow-gpu==2.8.0
-pip install --upgrade "protobuf<=3.20.1"
-```
+입술, 눈, 시점의 attention을 3개로 분리했습니다. 코드는 `scene/deformation_stage2_geolip_k7.py`에 있습니다.
 
+| Attention | Query | Key / Value |
+|---|---|---|
+| 입술 | 입술 위치의 feature + 음성 feature | 입술 상태 7개의 Gaussian feature |
+| 눈 | 눈 위치의 feature + 눈 feature | 눈 상태 3개의 Gaussian feature |
+| 시점 | 얼굴 전체 위치의 feature + 카메라 feature | 시점 상태 4개에서 각각 가까운 Gaussian 8개의 feature |
 
-## Download Dataset
+- **Gaussian feature:** 각 Gaussian의 xyz 위치에서 기존 모델의 tri-plane(3차원 위치의 feature를 평면 여러 개에 저장한 구조)으로 얻은 64차원 값입니다. Value는 이 값을 그대로 쓰고, Key는 상태 번호 embedding을 함께 넣어 변환합니다.
+- **결합:** 입술과 눈의 출력은 각각 시점 출력과 합치고, 나머지 얼굴은 시점 출력을 사용합니다.
+- **손실:** 전체 얼굴의 L1, perceptual, SSIM 손실과 입술 영역의 L1 손실을 사용합니다.
 
-We used talking portrait videos from [AD-NeRF](https://github.com/YudongGuo/AD-NeRF), [GeneFace](https://github.com/yerfor/GeneFace) and [HDTF dataset](https://github.com/MRzzm/HDTF). 
-These are static videos whose average length are about 3~5 minutes.
+## 4. 결과
 
-You can see an example video with the below line:
+- **눈과 시점:** 기존 모델처럼 눈 깜빡임과 머리·시점 움직임을 생성했습니다.
+- **입술:** 음성에 대응하는 Gaussian을 명확하게 선택하지 못하고, 복원 손실을 만족하는 평균적인 움직임을 생성했습니다.
 
-```
-wget https://github.com/YudongGuo/AD-NeRF/blob/master/dataset/vids/Obama.mp4?raw=true -O data/obama/obama.mp4
-```
+### 추가 실험
 
-We also used [SynObama](https://grail.cs.washington.edu/projects/AudioToObama/) for cross-driven setting inference.
+입술 문제를 해결하기 위해 다음 구조와 손실을 시도했습니다.
 
+| 실험 | 바꾼 점 | 학습 | 렌더링 |
+|---|---|---|---|
+| ResFix | attention의 residual 입력에서 조건 feature를 제외 | `train_stage2_geolip_k7_keyid_resfix.py` | `render_stage2_geolip_k7_keyid_resfix.py` |
+| MatrixQuery | 입술 Query를 위치별 64×64 행렬과 음성 feature의 곱으로 변경 | `train_stage2_geolip_k7_keyid_resfix_matrixq.py` | `render_stage2_geolip_k7_keyid_resfix_matrixq.py` |
+| LipOpen | 입 벌림 정도에 대한 손실 추가 | `train_stage2_geolip_k7_keyid_resfix_matrixq_lipopen.py` | MatrixQuery와 구조가 같음 |
+| LipHead | 입술 위치 변화만 예측하는 출력층 추가 | `train_stage2_geolip_k7_keyid_resfix_matrixq_lipopen_liphead.py` | 전용 코드 없음 |
+| Router | 음성으로 입술 상태 1개를 예측해 해당 Gaussian만 참조 | `train_stage2_router_v1.py` | `render_stage2_router_v1.py` |
+| Router Oracle | 정답 상태를 직접 입력하는 진단 실험 | `train_stage2_router_oracle_v1.py` | `render_stage2_router_oracle_v1.py` |
 
-## Data Preparation
+마지막으로 Gaussian feature를 Query로 두고 cross-attention 4개로 대응하는 음성을 선택하는 구조를 시도했습니다. 이 구조도 평균적인 움직임으로 수렴해 연구를 마무리했습니다. **이 구조의 코드는 남아 있지 않아 저장소에 포함하지 않습니다.**
 
-- prepare face-parsing model.
+그 전 단계의 실험은 `archive/experiments/`에 있습니다.
 
-```bash
-wget https://github.com/YudongGuo/AD-NeRF/blob/master/data_util/face_parsing/79999_iter.pth?raw=true -O data_utils/face_parsing/79999_iter.pth
-```
+### 진단: 음성으로 입술 상태를 구분할 수 있는가
 
-- Download 3DMM model from [Basel Face Model 2009](https://faces.dmi.unibas.ch/bfm/main.php?nav=1-1-0&id=details) 
+학습된 음성 feature만으로 7개 입술 상태를 구분할 수 있는지 작은 분류기(MLP)로 확인했습니다. Obama 영상 1개의 7,272프레임을 사용했고, ResFix 체크포인트에서 측정한 값입니다.
 
-Put "01_MorphableModel.mat" to data_utils/face_tracking/3DMM/ 
-    
-```bash
-cd data_utils/face_tracking
-python convert_BFM.py
-cd ../../
-python data_utils/process.py ${YOUR_DATASET_DIR}/${DATASET_NAME}/${DATASET_NAME}.mp4 
-```
+| 검증 데이터 | Top-1 정확도 | 무작위 선택 |
+|---|---:|---:|
+| 무작위로 나눈 20% | 31.0% | 14.3% |
+| 영상의 마지막 20% | 28.5% | 14.3% |
 
-- Obtain AU45 for eyes blinking
-  
-Run `FeatureExtraction` in [OpenFace](https://github.com/TadasBaltrusaitis/OpenFace), rename and move the output CSV file to `(your dataset dir)/(dataset name)/au.csv`.
+무작위보다는 높지만 상태를 정확하게 고르기에는 낮습니다. 원본 기록은 `debugging/audio_to_geolip_k7_consistency/results_k7_consistency.json`에 있습니다.
 
+## 5. 실행 순서
 
-```
-├── (your dataset dir)
-│   | (dataset name)
-│       ├── gt_imgs
-│           ├── 0.jpg
-│           ├── 1.jgp
-│           ├── 2.jgp
-│           ├── ...
-│       ├── ori_imgs
-│           ├── 0.jpg
-│           ├── 0.lms
-│           ├── 1.jgp
-│           ├── 1.lms
-│           ├── ...
-│       ├── parsing
-│           ├── 0.png
-│           ├── 1.png
-│           ├── 2.png
-│           ├── 3.png
-│           ├── ...
-│       ├── torso_imgs
-│           ├── 0.png
-│           ├── 1.png
-│           ├── 2.png
-│           ├── 3.png
-│           ├── ...
-│       ├── au.csv
-│       ├── aud_ds.npy
-│       ├── aud_novel.wav
-│       ├── aud_train.wav
-│       ├── aud.wav
-│       ├── bc.jpg
-│       ├── (dataset name).mp4
-│       ├── track_params.pt
-│       ├── transforms_train.json
-│       ├── transforms_val.json
-```
-
-## Training
-
+환경 설치와 데이터 준비는 [원저자의 설명](docs/README_original.md)을 따릅니다. CUDA GPU가 필요하며, 모든 명령은 저장소 최상위 폴더에서 실행합니다.
 
 ```bash
-python train.py -s ${YOUR_DATASET_DIR}/${DATASET_NAME} --model_path ${YOUR_MODEL_DIR} --configs arguments/64_dim_1_transformer.py 
+export PYTHONPATH=.
+CFG=arguments/64_dim_1_transformer.py
+S1=stage1_canonical/obama/frozen_geometry
+C=cluster_outputs/obama
+BASE=<기존 모델 폴더>/point_cloud/coarse_iteration_<번호>
+
+# 1. 기존 GaussianTalker 학습
+python train.py -s data/obama --model_path <기존 모델 폴더> --configs $CFG
+
+# 2. 프레임을 입술, 눈, 시점 상태로 구분
+python debugging/cluster_geolip_3dmm.py --data_dir data/obama --num_clusters 7 --out_root $C/geolip_cluster_k7
+python debugging/eye_cluster.py -s data/obama --output_dir $C/eye_cluster/train
+python debugging/view_cluster.py -s data/obama --num_clusters 4 --output_dir $C/view_cluster/train
+
+# 3. 상태별 기준 Gaussian 학습
+python train_stage1_frozen_baseline_geometry.py -s data/obama --modality lip --num_clusters 7 \
+  --cluster_dir $C/geolip_cluster_k7/train --model_path $S1/geolip_k7 --baseline_canonical_dir $BASE --configs $CFG
+python train_stage1_frozen_baseline_geometry.py -s data/obama --modality eye --baseline_canonical_dir $BASE --configs $CFG
+python train_stage1_frozen_baseline_geometry.py -s data/obama --modality view --baseline_canonical_dir $BASE --configs $CFG
+
+# 4. 입술과 눈 영역의 Gaussian 선택
+python debugging/build_stage2_semantic_point_masks_FINAL_v3.py --data_dir data/obama \
+  --model_dir data_utils/face_tracking/3DMM --baseline_ply $BASE/point_cloud.ply --stage1_root $S1 \
+  --lip_name geolip_k7 --lip_num_clusters 7 --lip_cluster_dir $C/geolip_cluster_k7/train --stage1_iteration -1
+
+# 5. 학습과 렌더링 (전용 렌더링 코드가 있는 MatrixQuery 예시)
+python train_stage2_geolip_k7_keyid_resfix_matrixq.py -s data/obama --baseline_canonical_dir $BASE \
+  --model_path output/obama_matrixq --configs $CFG
+python render_stage2_geolip_k7_keyid_resfix_matrixq.py -s data/obama --baseline_canonical_dir $BASE \
+  --model_path output/obama_matrixq --iteration 10000 --configs $CFG
 ```
 
+이 순서는 코드의 인자와 입출력 폴더를 확인해 정리한 것이며, **정리한 뒤 전체 과정을 다시 실행하지는 않았습니다.**
 
-## Rendering
+## 한계
 
-Please adjust the batch size to match your GPU settings.
+- 마지막으로 시도한 구조의 코드가 없어, 위 표의 실험까지만 코드로 확인할 수 있습니다.
+- 데이터와 체크포인트가 없어 이 저장소만으로 결과를 바로 재현할 수 없습니다.
+- 기존 모델과 비교한 PSNR, LSE-C/D 등의 수치는 포함하지 않습니다.
+- 진단은 인물 1명의 영상에서만 진행했습니다.
 
-```bash
-python render.py -s ${YOUR_DATASET_DIR}/${DATASET_NAME} --model_path ${YOUR_MODEL_DIR} --configs arguments/64_dim_1_transformer.py --iteration 10000 --batch 128
-```
-    
-## Inference with custom audio
+정리하면서 내용이 같거나 사용하지 않는 파일 6개를 삭제하고, 다음 두 가지를 보완했습니다.
 
-Please locate the files <custom_aud>.wav and <custom_aud>.npy in the following directory path: ${YOUR_DATASET_DIR}/${DATASET_NAME}.
+- `train_stage2_router_v1.py`: 누락된 파일을 `tools/generators/make_router_v1_experiment.py`로 다시 생성했습니다. 함께 생성되는 모델과 렌더링 파일은 기존 파일과 같습니다.
+- 입술 상태 7개의 영역을 선택하는 코드가 없어 4단계 스크립트에 `--lip_name`, `--lip_num_clusters`를 추가했습니다. 연구 당시 사용한 코드와 같은지는 확인하지 못했습니다.
 
-```bash
-python render.py -s ${YOUR_DATASET_DIR}/${DATASET_NAME} --model_path ${YOUR_MODEL_DIR} --configs arguments/64_dim_1_transformer.py --iteration 10000 --batch 128 --custom_aud <custom_aud>.npy --custom_wav <custom_aud>.wav --skip_train --skip_test
-```
+정리 전 상태는 `archive/original-2026-08` 태그에 있습니다.
 
-## Citation
-If you find our work useful in your research, please cite our work as:
-```
-@inproceedings{cho2024gaussiantalker,
-  title={Gaussiantalker: Real-time talking head synthesis with 3d gaussian splatting},
-  author={Cho, Kyusun and Lee, Joungbin and Yoon, Heeji and Hong, Yeobin and Ko, Jaehoon and Ahn, Sangjun and Kim, Seungryong},
-  booktitle={Proceedings of the 32nd ACM International Conference on Multimedia},
-  pages={10985--10994},
-  year={2024}
-}
-```
+## 출처와 라이선스
+
+- 원본: Cho et al., *GaussianTalker: Real-Time High-Fidelity Talking Head Synthesis with Audio-Driven 3D Gaussian Splatting*, ACM MM 2024. [코드](https://github.com/joungbinlee/GaussianTalker) · [논문](https://arxiv.org/abs/2404.16012v2)
+- 원본 코드의 마지막 커밋은 `250fb93`이며, 그 이후가 이 연구에서 추가한 내용입니다.
+- [LICENSE.md](LICENSE.md)의 Gaussian-Splatting License에 따라 **비상업적 연구와 평가 목적으로만** 사용할 수 있습니다.

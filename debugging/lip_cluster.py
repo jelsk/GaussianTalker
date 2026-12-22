@@ -23,9 +23,9 @@ Final Stage-0 protocol
 
 Example
 -------
-cd /home/ubuntu/code/ihjung/GaussianTalker3
+# 저장소 최상위 폴더에서 실행
 
-nohup env PYTHONPATH=. python data_utils/lip_cluster.py \
+nohup env PYTHONPATH=. python debugging/lip_cluster.py \
     -s data/obama \
     --eval \
     --num_clusters 16 \

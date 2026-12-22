@@ -657,6 +657,12 @@ def main():
     ap.add_argument("--lip_cluster_dir", default="")
     ap.add_argument("--eye_cluster_dir", default="")
     ap.add_argument(
+        "--lip_name",
+        default="lip",
+        help="Lip canonical folder under stage1_root and out_root, e.g. geolip_k7",
+    )
+    ap.add_argument("--lip_num_clusters", type=int, default=MODALITY_K["lip"])
+    ap.add_argument(
         "--stage1_iteration",
         type=int,
         default=7999,
@@ -720,7 +726,7 @@ def main():
         data_dir, args.model_dir
     )
     lip_frame_ids, lip_labels = load_cluster_assignment(
-        args.lip_cluster_dir, MODALITY_K["lip"]
+        args.lip_cluster_dir, args.lip_num_clusters
     )
     eye_frame_ids, eye_labels = load_cluster_assignment(
         args.eye_cluster_dir, MODALITY_K["eye"]
@@ -808,7 +814,7 @@ def main():
     # -------------------------------------------------------------------------
     # Lip canonicals: cluster-specific mean 3DMM, keep LIP only.
     # -------------------------------------------------------------------------
-    for k in range(MODALITY_K["lip"]):
+    for k in range(args.lip_num_clusters):
         frame_uids = lip_frame_ids[lip_labels == k]
         img_ids = frame_uids_to_img_ids(train_frames, frame_uids)
         mesh = chunked_vertex_mean(
@@ -816,7 +822,7 @@ def main():
         )
 
         used_iter, ply = resolve_cluster_ply(
-            stage1_root, "lip", k, args.stage1_iteration
+            stage1_root, args.lip_name, k, args.stage1_iteration
         )
         xyz = load_final_gaussians(ply)
 
@@ -831,7 +837,7 @@ def main():
             lip_mode=args.lip_mode,
         )
 
-        out_dir = out_root / "lip" / f"cluster_{k:02d}"
+        out_dir = out_root / args.lip_name / f"cluster_{k:02d}"
         counts = save_selection(
             out_dir,
             xyz,
@@ -917,10 +923,10 @@ def main():
     # Frontal XY contact sheets are the primary semantic audit.
     make_contact_sheet(
         [
-            out_root / "lip" / f"cluster_{k:02d}" / "semantic_front.png"
-            for k in range(MODALITY_K["lip"])
+            out_root / args.lip_name / f"cluster_{k:02d}" / "semantic_front.png"
+            for k in range(args.lip_num_clusters)
         ],
-        [f"Lip {k:02d}" for k in range(MODALITY_K["lip"])],
+        [f"Lip {k:02d}" for k in range(args.lip_num_clusters)],
         out_root / "lip_semantic_front_grid.png",
         columns=4,
     )
@@ -937,10 +943,10 @@ def main():
     # Keep XZ top projections as secondary geometric diagnostics.
     make_contact_sheet(
         [
-            out_root / "lip" / f"cluster_{k:02d}" / "semantic_top.png"
-            for k in range(MODALITY_K["lip"])
+            out_root / args.lip_name / f"cluster_{k:02d}" / "semantic_top.png"
+            for k in range(args.lip_num_clusters)
         ],
-        [f"Lip {k:02d}" for k in range(MODALITY_K["lip"])],
+        [f"Lip {k:02d}" for k in range(args.lip_num_clusters)],
         out_root / "lip_semantic_top_grid.png",
         columns=4,
     )
@@ -978,7 +984,7 @@ def main():
     print("")
     print("Before Stage2 training, inspect at minimum:")
     print("  baseline/semantic_views.png")
-    print("  lip/cluster_00/semantic_views.png")
+    print(f"  {args.lip_name}/cluster_00/semantic_views.png")
     print("  lip_semantic_front_grid.png")
     print("  eye/cluster_00/semantic_views.png")
     print("  eye_semantic_front_grid.png")
