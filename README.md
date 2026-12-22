@@ -6,6 +6,8 @@
 - 담당: 기존 attention 구조 분석, 새 attention 설계와 실험
 - 결과: 눈과 시점은 기존 모델처럼 움직임을 생성했지만, **입술은 음성에 맞는 상태를 명확하게 선택하지 못하고 평균적인 움직임을 생성했습니다.**
 
+같은 시기에 진행한 SyncNet 파인튜닝 실험은 [`research-syncnet`](https://github.com/jelsk/GaussianTalker/tree/research-syncnet) 브랜치에 따로 정리했습니다.
+
 이 저장소는 AISP 2026 논문의 LoRA 방식과 다른 연구이며, 논문 코드는 포함하지 않습니다. 원저자의 설명은 [docs/README_original.md](docs/README_original.md)에 있습니다.
 
 ## 1. 문제 정의
