@@ -4,7 +4,7 @@
 
 > **논문의 설명을 바탕으로 다시 구현한 코드입니다. 논문 수치를 낸 당시의 코드가 아니며, 아직 GPU에서 학습해 결과를 확인하지 않았습니다.**
 
-[GaussianTalker](https://github.com/joungbinlee/GaussianTalker)의 cross-attention에 LoRA(기존 가중치에 작은 행렬 두 개의 곱을 더해 학습하는 방법)를 추가하고, SyncNet 손실과 비대칭 시간 손실로 학습합니다. 같은 저장소의 다른 연구는 [`research-main`](https://github.com/jelsk/GaussianTalker/tree/research-main)(입술·눈·시점 attention)과 [`research-syncnet`](https://github.com/jelsk/GaussianTalker/tree/research-syncnet)(SyncNet 파인튜닝)에 있습니다.
+[GaussianTalker](https://github.com/joungbinlee/GaussianTalker)의 cross-attention에 LoRA(기존 가중치에 작은 행렬 두 개의 곱을 더해 학습하는 방법)를 추가하고, SyncNet 손실과 비대칭 시간 손실로 학습합니다. 같은 저장소의 입술·눈·시점 attention 연구는 [`research-main`](https://github.com/jelsk/GaussianTalker/tree/research-main)에 있습니다.
 
 ## 방법
 
