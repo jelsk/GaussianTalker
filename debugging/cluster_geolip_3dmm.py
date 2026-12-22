@@ -58,7 +58,7 @@ cluster loader.
 
 Example
 -------
-cd /home/ubuntu/code/ihjung/GaussianTalker4
+# 저장소 최상위 폴더에서 실행
 
 PYTHONPATH=. python debugging/cluster_geolip_3dmm.py \
   --data_dir data/obama \

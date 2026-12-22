@@ -1,7 +1,7 @@
 from pathlib import Path
 import re, shutil, py_compile
 
-root = Path("/home/ubuntu/code/ihjung/GaussianTalker4")
+root = Path(__file__).resolve().parents[3]
 deform_path = root / "scene/deformation_stage2_branchwise_knn.py"
 train_path = root / "train_stage2_branchwise_knn.py"
 

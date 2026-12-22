@@ -4,7 +4,7 @@ import re
 import shutil
 import py_compile
 
-ROOT = Path("/home/ubuntu/code/ihjung/GaussianTalker4")
+ROOT = Path(__file__).resolve().parents[1]
 
 SRC_SCENE = ROOT / "scene/deformation_stage2_geolip_k7_keyid_resfix.py"
 SRC_TRAIN = ROOT / "train_stage2_geolip_k7_keyid_resfix.py"

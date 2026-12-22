@@ -44,7 +44,7 @@ It measures:
 Dependencies
 ------------
 Place this file under:
-    /home/ubuntu/code/ihjung/GaussianTalker4/debugging/
+    debugging/
 
 It imports the previously created:
     debugging/diagnose_stage2_geolip_k7_keyid_resfix_matrixq.py
