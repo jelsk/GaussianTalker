@@ -37,6 +37,8 @@ GaussianTalker는 하나의 기준 얼굴에서 음성, 눈, 시점에 따른 �
 | Router | 음성으로 입술 상태 1개를 예측해 해당 Gaussian만 참조 | `train_stage2_router_v1.py` | `render_stage2_router_v1.py` |
 | Router Oracle | 정답 상태를 직접 입력하는 진단 실험 | `train_stage2_router_oracle_v1.py` | `render_stage2_router_oracle_v1.py` |
 
+마지막으로 Gaussian feature를 Query로 두고 cross-attention 4개로 대응하는 음성을 선택하는 구조를 시도했습니다. 이 구조도 평균적인 움직임으로 수렴해 연구를 마무리했습니다. **이 구조의 코드는 남아 있지 않아 저장소에 포함하지 않습니다.**
+
 그 전 단계의 실험은 이름에 `matrixq`와 `router`가 없는 `*_stage2_*` 파일과 `archive/experiments/`에 있습니다.
 
 ## 진단 결과
@@ -91,11 +93,12 @@ python render_stage2_geolip_k7_keyid_resfix_matrixq.py -s data/obama --baseline_
 
 ## 한계
 
+- 마지막으로 시도한 구조의 코드가 없어, 위 표의 실험까지만 코드로 확인할 수 있습니다.
 - 데이터와 체크포인트가 없어 이 저장소만으로 결과를 바로 재현할 수 없습니다.
 - 기존 모델과 비교한 PSNR, LSE-C/D 등의 수치는 포함하지 않습니다.
 - 진단은 인물 1명의 영상에서만 진행했습니다.
 
-정리하면서 다음 두 가지를 보완했습니다.
+정리하면서 내용이 같거나 사용하지 않는 파일 6개를 삭제하고, 다음 두 가지를 보완했습니다.
 
 - `train_stage2_router_v1.py`: 누락된 파일을 `tools/generators/make_router_v1_experiment.py`로 다시 생성했습니다. 함께 생성되는 모델과 렌더링 파일은 기존 파일과 같습니다.
 - 입술 상태 7개의 영역을 선택하는 코드가 없어 4단계 스크립트에 `--lip_name`, `--lip_num_clusters`를 추가했습니다. 연구 당시 사용한 코드와 같은지는 확인하지 못했습니다.
